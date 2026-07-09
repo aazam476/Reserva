@@ -1,0 +1,40 @@
+version: "3.8"
+
+services:
+  db:
+    build:
+      context: .
+      dockerfile: Dockerfile.mysql
+    image: train-reservation-mysql:local
+    container_name: train_reservation_db
+    restart: "no"
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: train_reservation
+    ports:
+      - "3306:3306"
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: train_reservation_phpmyadmin
+    restart: "no"
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: rootpassword
+    ports:
+      - "8081:80"
+    depends_on:
+      - db
+
+  webapp:
+    build:
+      context: .
+      dockerfile: Dockerfile.tomcat
+    image: train-reservation-webapp:local
+    container_name: train_reservation_webapp
+    restart: "no"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - db
