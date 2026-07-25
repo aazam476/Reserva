@@ -1,38 +1,114 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ page import="java.sql.*" %>
+<% request.setAttribute("reservaCurrentPage", "index.jsp"); %>
+<%@ include file="authGuard.jsp" %>
 <%
-    if (session.getAttribute("username") != null) {
-        response.sendRedirect("home.jsp");
-        return;
-    }
-
     String loginError = null;
+    boolean regAttempted = false;
+    String regFirstnameVal = "";
+    String regLastnameVal = "";
+    String regEmailVal = "";
+    String regUsernameVal = "";
 
     if ("POST".equalsIgnoreCase(request.getMethod())) {
-        String username = request.getParameter("username");
-        String password = request.getParameter("password");
+        String formAction = request.getParameter("formAction");
 
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
+        if ("register".equals(formAction)) {
+            regAttempted = true;
+            String regFirstname = request.getParameter("firstname");
+            String regLastname = request.getParameter("lastname");
+            String regEmail = request.getParameter("email");
+            String regUsername = request.getParameter("username");
+            String regPassword = request.getParameter("password");
+            String regConfirmPassword = request.getParameter("confirmPassword");
 
-        try {
-            Class.forName("com.mysql.jdbc.Driver").newInstance();
+            regFirstnameVal = (regFirstname == null) ? "" : regFirstname;
+            regLastnameVal  = (regLastname == null)  ? "" : regLastname;
+            regEmailVal     = (regEmail == null)     ? "" : regEmail;
+            regUsernameVal  = (regUsername == null)  ? "" : regUsername;
 
-            String url = "jdbc:mysql://db:3306/train_reservation";
-            conn = DriverManager.getConnection(url, "root", "rootpassword");
+            if (regFirstname == null || regFirstname.trim().length() == 0
+                    || regLastname == null || regLastname.trim().length() == 0
+                    || regEmail == null || regEmail.trim().length() == 0
+                    || regUsername == null || regUsername.trim().length() == 0
+                    || regPassword == null || regPassword.length() == 0) {
+                loginError = "Please fill in every field to create an account.";
+            } else if (!regPassword.equals(regConfirmPassword)) {
+                loginError = "Passwords do not match.";
+            } else {
+                Connection regConn = null;
+                PreparedStatement regStmt = null;
+                try {
+                    String url = "jdbc:mysql://db:3306/train_reservation";
+                    Class.forName("com.mysql.jdbc.Driver").newInstance();
+                    regConn = DriverManager.getConnection(url, "root", "rootpassword");
 
-            String sql = "SELECT * FROM Customer WHERE username = ? AND password = ?";
-            stmt = conn.prepareStatement(sql);
-            stmt.setString(1, username);
-            stmt.setString(2, password);
+                    String sql = "INSERT INTO User (username, password, firstname, lastname, email, type) VALUES (?, ?, ?, ?, ?, 'u')";
+                    regStmt = regConn.prepareStatement(sql);
+                    regStmt.setString(1, regUsername);
+                    regStmt.setString(2, regPassword);
+                    regStmt.setString(3, regFirstname);
+                    regStmt.setString(4, regLastname);
+                    regStmt.setString(5, regEmail);
+                    regStmt.executeUpdate();
 
-            rs = stmt.executeQuery();
+                    session.setAttribute("username", regUsername);
+                    session.setAttribute("firstname", regFirstname);
+                    session.setAttribute("userType", "u");
 
-            if (rs.next()) {
-                session.setAttribute("username", rs.getString("username"));
+                    response.sendRedirect(request.getContextPath() + "/home.jsp");
+                    return;
+                } catch (Exception e) {
+                    String lowerMsg = (e.getMessage() == null) ? "" : e.getMessage().toLowerCase();
+                    if (lowerMsg.contains("email")) {
+                        loginError = "That email address is already registered.";
+                    } else if (lowerMsg.contains("primary") || lowerMsg.contains("username")) {
+                        loginError = "That username is already taken.";
+                    } else {
+                        loginError = "Could not create account: " + e.getMessage();
+                    }
+                } finally {
+                    if (regStmt != null) try { regStmt.close(); } catch (Exception e) {}
+                    if (regConn != null) try { regConn.close(); } catch (Exception e) {}
+                }
+            }
+
+        } else {
+            String username = request.getParameter("username");
+            String password = request.getParameter("password");
+
+            Connection conn = null;
+            PreparedStatement stmt = null;
+            ResultSet rs = null;
+
+            try {
+                String url = "jdbc:mysql://db:3306/train_reservation";
+                Class.forName("com.mysql.jdbc.Driver").newInstance();
+                conn = DriverManager.getConnection(url, "root", "rootpassword");
+
+                String sql = "SELECT * FROM User WHERE username = ? AND password = ?";
+                stmt = conn.prepareStatement(sql);
+                stmt.setString(1, username);
+                stmt.setString(2, password);
+
+                rs = stmt.executeQuery();
+
+                if (rs.next()) {
+                    String loggedInType = rs.getString("type");
+
+                    session.setAttribute("username", rs.getString("username"));
                 session.setAttribute("firstname", rs.getString("firstname"));
-                response.sendRedirect("home.jsp");
+                session.setAttribute("userType", loggedInType);
+
+                String destination;
+                if ("a".equals(loggedInType)) {
+                    destination = "admin.jsp";
+                } else if ("e".equals(loggedInType)) {
+                    destination = "employee.jsp";
+                } else {
+                    destination = "home.jsp";
+                }
+                response.sendRedirect(request.getContextPath() + "/" + destination);
                 return;
             } else {
                 loginError = "Invalid username or password.";
@@ -45,7 +121,14 @@
             if (stmt != null) try { stmt.close(); } catch (Exception e) {}
             if (conn != null) try { conn.close(); } catch (Exception e) {}
         }
+        }
     }
+
+    String loginErrorSafe   = (loginError == null) ? null : loginError.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");
+    String regFirstnameSafe = regFirstnameVal.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");
+    String regLastnameSafe  = regLastnameVal.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");
+    String regEmailSafe     = regEmailVal.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");
+    String regUsernameSafe  = regUsernameVal.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -318,22 +401,6 @@
             border-color: var(--primary);
         }
 
-        .toggle-visibility {
-            position: absolute;
-            right: 16px;
-            top: 50%;
-            transform: translateY(-50%);
-            background: none;
-            border: none;
-            color: var(--outline);
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            padding: 0;
-        }
-
-        .toggle-visibility:hover { color: var(--on-surface-variant); }
-
         .submit-btn {
             width: 100%;
             height: 48px;
@@ -426,25 +493,48 @@
         <div class="form-wrapper">
             <div class="login-card">
                 <div class="card-header">
-                    <h3>Sign In</h3>
-                    <p>Welcome back to your journey</p>
+                    <h3 id="cardTitle"><%= regAttempted ? "Create Account" : "Sign In" %></h3>
+                    <p id="cardSubtitle"><%= regAttempted ? "Join Reserva to start booking trips" : "Welcome back to your journey" %></p>
                 </div>
 
                 <%
                     if (loginError != null) {
                 %>
                 <div style="background-color:#ffdad6; color:#ba1a1a; padding:12px 16px; border-radius:6px; font-size:14px; margin-bottom:16px; text-align:center;">
-                    <%= loginError %>
+                    <%= loginErrorSafe %>
                 </div>
                 <%
                     }
                 %>
 
                 <form action="index.jsp" method="post">
+                    <input type="hidden" name="formAction" id="formActionInput" value="<%= regAttempted ? "register" : "login" %>">
+
+                    <div class="field-group reg-only" id="firstnameGroup" style="<%= regAttempted ? "" : "display:none;" %>">
+                        <label for="firstname">First Name</label>
+                        <div class="input-wrap">
+                            <input type="text" id="firstname" name="firstname" placeholder="John" value="<%= regFirstnameSafe %>" <%= regAttempted ? "required" : "" %>>
+                        </div>
+                    </div>
+
+                    <div class="field-group reg-only" id="lastnameGroup" style="<%= regAttempted ? "" : "display:none;" %>">
+                        <label for="lastname">Last Name</label>
+                        <div class="input-wrap">
+                            <input type="text" id="lastname" name="lastname" placeholder="Doe" value="<%= regLastnameSafe %>" <%= regAttempted ? "required" : "" %>>
+                        </div>
+                    </div>
+
+                    <div class="field-group reg-only" id="emailGroup" style="<%= regAttempted ? "" : "display:none;" %>">
+                        <label for="email">Email</label>
+                        <div class="input-wrap">
+                            <input type="email" id="email" name="email" placeholder="jdoe@example.com" value="<%= regEmailSafe %>" <%= regAttempted ? "required" : "" %>>
+                        </div>
+                    </div>
+
                     <div class="field-group">
                         <label for="username">Username</label>
                         <div class="input-wrap">
-                            <input type="text" id="username" name="username" placeholder="jdoe" required>
+                            <input type="text" id="username" name="username" placeholder="jdoe" value="<%= regAttempted ? regUsernameSafe : "" %>" required>
                         </div>
                     </div>
 
@@ -452,18 +542,26 @@
                         <label for="password">Password</label>
                         <div class="input-wrap">
                             <input type="password" id="password" name="password" placeholder="••••••••" required>
-                            <button type="button" class="toggle-visibility" id="toggleBtn">
-                                <span class="material-symbols-outlined" style="font-size:20px;">visibility</span>
-                            </button>
+                        </div>
+                    </div>
+
+                    <div class="field-group reg-only" id="confirmPasswordGroup" style="<%= regAttempted ? "" : "display:none;" %>">
+                        <label for="confirmPassword">Confirm Password</label>
+                        <div class="input-wrap">
+                            <input type="password" id="confirmPassword" name="confirmPassword" placeholder="••••••••" <%= regAttempted ? "required" : "" %>>
                         </div>
                     </div>
 
                     <div>
-                        <button type="submit" class="submit-btn">Sign In</button>
+                        <button type="submit" class="submit-btn" id="submitBtn"><%= regAttempted ? "Create Account" : "Sign In" %></button>
                     </div>
 
-                    <div class="forgot-link">
-                        <span style="color:var(--on-surface-variant);">Don't have an account? </span><a href="#">Create Account</a>
+                    <div class="forgot-link" id="toggleLinkWrap">
+                        <% if (regAttempted) { %>
+                            <span style="color:var(--on-surface-variant);">Already have an account? </span><a href="#" id="toggleLink">Log In</a>
+                        <% } else { %>
+                            <span style="color:var(--on-surface-variant);">Don't have an account? </span><a href="#" id="toggleLink">Create Account</a>
+                        <% } %>
                     </div>
                 </form>
             </div>
@@ -475,14 +573,33 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        var toggleBtn = document.getElementById('toggleBtn');
-        var passwordInput = document.getElementById('password');
+        function setAuthMode(isRegister) {
+            var regFields = document.querySelectorAll('.reg-only');
+            for (var i = 0; i < regFields.length; i++) {
+                regFields[i].style.display = isRegister ? '' : 'none';
+            }
+            document.getElementById('firstname').required = isRegister;
+            document.getElementById('lastname').required = isRegister;
+            document.getElementById('email').required = isRegister;
+            document.getElementById('confirmPassword').required = isRegister;
+            document.getElementById('formActionInput').value = isRegister ? 'register' : 'login';
+            document.getElementById('submitBtn').textContent = isRegister ? 'Create Account' : 'Sign In';
+            document.getElementById('cardTitle').textContent = isRegister ? 'Create Account' : 'Sign In';
+            document.getElementById('cardSubtitle').textContent = isRegister ? 'Join Reserva to start booking trips' : 'Welcome back to your journey';
+            var wrap = document.getElementById('toggleLinkWrap');
+            wrap.innerHTML = isRegister
+                ? '<span style="color:var(--on-surface-variant);">Already have an account? </span><a href="#" id="toggleLink">Log In</a>'
+                : '<span style="color:var(--on-surface-variant);">Don\'t have an account? </span><a href="#" id="toggleLink">Create Account</a>';
+        }
 
-        if (toggleBtn && passwordInput) {
-            toggleBtn.addEventListener('click', function () {
-                var isPassword = passwordInput.getAttribute('type') === 'password';
-                passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
-                toggleBtn.querySelector('span').textContent = isPassword ? 'visibility_off' : 'visibility';
+        var toggleLinkWrap = document.getElementById('toggleLinkWrap');
+        if (toggleLinkWrap) {
+            toggleLinkWrap.addEventListener('click', function (e) {
+                if (e.target && e.target.id === 'toggleLink') {
+                    e.preventDefault();
+                    var currentlyRegister = document.getElementById('formActionInput').value === 'register';
+                    setAuthMode(!currentlyRegister);
+                }
             });
         }
     });
